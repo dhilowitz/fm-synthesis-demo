@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FM Synthesis Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #ffffff;
+      color: #111111;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 24px;
+    }
+
+    h1 { font-size: 3.2rem; font-family: 'Avenir Black', 'Avenir Next', 'Avenir', sans-serif; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; }
+
+    #status {
+      font-size: 0.9rem;
+      padding: 8px 18px;
+      border-radius: 20px;
+      background: #f4f4f7;
+      border: 1px solid #d0d0d8;
+      color: #666;
+      transition: color 0.2s, border-color 0.2s;
+      display: none; /* hidden – merged into note-bar */
+    }
+    #status.connected  { color: #16a34a; border-color: #16a34a; }
+    #status.playing    { color: #2563eb; border-color: #2563eb; }
+    #status.error      { color: #dc2626; border-color: #dc2626; }
+
+    #log {
+      width: 680px;
+      max-height: 180px;
+      overflow-y: auto;
+      background: #f4f4f7;
+      border: 1px solid #d0d0d8;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.78rem;
+      font-family: monospace;
+      color: #555;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    #log.visible { display: flex; }
+
+    #log-toggle {
+      font-size: 0.75rem;
+      color: #999;
+      cursor: pointer;
+      text-decoration: none;
+      letter-spacing: 0.04em;
+      transition: color 0.15s;
+    }
+    #log-toggle:hover { color: #444; }
+    #log .entry { animation: fadein 0.15s ease; }
+    #log .on  { color: #2563eb; }
+    #log .off { color: #64748b; }
+    @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+    #active-notes {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      min-height: 36px;
+      width: 680px;
+    }
+
+    /* idle status message shown inside the note bar when no notes play */
+    #note-status {
+      font-size: 0.85rem;
+      padding: 5px 14px;
+      border-radius: 16px;
+      background: #f4f4f7;
+      border: 1px solid #d0d0d8;
+      color: #888;
+      transition: color 0.2s, border-color 0.2s;
+    }
+    #note-status.connected { color: #16a34a; border-color: #bbf7d0; background: #f0fdf4; }
+    #note-status.error     { color: #dc2626; border-color: #fca5a5; background: #fef2f2; }
+
+    .note-pill {
+      padding: 4px 12px;
+      border-radius: 14px;
+      background: #dbeafe;
+      border: 1px solid #93c5fd;
+      color: #1d4ed8;
+      font-size: 0.8rem;
+      animation: popin 0.1s ease;
+    }
+    @keyframes popin { from { transform: scale(0.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+    small { color: #aaa; font-size: 0.75rem; }
+
+    #waveform-wrap {
+      position: relative;
+      width: 680px;
+      max-width: 90vw;
+    }
+
+    #waveform {
+      width: 100%;
+      height: 140px;
+      background: #12121c;
+      border: 1px solid #d0d0d8;
+      border-radius: 10px;
+      display: block;
+    }
+
+    #spectrogram-wrap {
+      width: 680px;
+      max-width: 90vw;
+    }
+
+    #spectrogram-label {
+      font-size: 0.7rem;
+      color: #444;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+    }
+
+    #spectrogram {
+      width: 100%;
+      height: 320px;
+      background: #0a0a12;
+      border: 1px solid #d0d0d8;
+      border-radius: 10px;
+      display: block;
+    }
+
+    #fm-controls {
+      display: flex;
+      gap: 48px;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 40px;
+      background: #f4f4f7;
+      border: 1px solid #d0d0d8;
+      border-bottom: none;
+      border-radius: 12px 12px 0 0;
+      width: 680px;
+      max-width: 90vw;
+    }
+
+    #mode-toggle-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #mode-toggle {
+      display: flex;
+      background: #e8e8ee;
+      border: 1px solid #c8c8d4;
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    #mode-toggle .mode-btn {
+      padding: 7px 16px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: #999;
+      transition: background 0.2s, color 0.2s;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    #mode-toggle .mode-btn.active-vibrato {
+      background: #dcfce7;
+      color: #16a34a;
+    }
+
+    #mode-toggle .mode-btn.active-fm {
+      background: #dbeafe;
+      color: #2563eb;
+    }
+
+    #mode-hint {
+      font-size: 0.65rem;
+      color: #bbb;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      text-align: center;
+    }
+
+    .knob-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .knob-canvas {
+      display: block;
+      cursor: ns-resize;
+    }
+
+    .knob-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #999;
+    }
+
+    .knob-value {
+      font-size: 0.9rem;
+      font-family: monospace;
+      color: #2563eb;
+      min-width: 4ch;
+      text-align: center;
+    }
+
+    #synth-panel {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Onscreen keyboard ── */
+    #keyboard-wrap {
+      width: 680px;
+      max-width: 90vw;
+      overflow: hidden;
+      border-top: 1px solid #d0d0d8;
+    }
+
+    #keyboard {
+      position: relative;
+      display: flex;
+      height: 110px;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    .key-white {
+      flex: 1;
+      background: #fff;
+      border: 1px solid #bbb;
+      border-top: none;
+      border-radius: 0 0 5px 5px;
+      cursor: pointer;
+      transition: background 0.05s;
+      position: relative;
+      z-index: 1;
+    }
+
+    .key-white:first-child { border-radius: 0 0 5px 4px; }
+    .key-white:last-child  { border-radius: 0 0 4px 5px; }
+
+    .key-white.active {
+      background: #bfdbfe;
+      border-color: #3b82f6;
+    }
+
+    .key-black {
+      position: absolute;
+      width: 6%;
+      height: 62%;
+      background: #1a1a2e;
+      border-radius: 0 0 4px 4px;
+      cursor: pointer;
+      z-index: 2;
+      transition: background 0.05s;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.4);
+    }
+
+    .key-black.active {
+      background: #2563eb;
+    }
+  </style>
+</head>
+<body>
+  <h1>FM Synthesis Demo</h1>
+  <div id="status">Requesting MIDI access…</div>
+  <div id="waveform-wrap">
+    <canvas id="waveform"></canvas>
+  </div>
+  <div id="spectrogram-wrap">
+    <canvas id="spectrogram"></canvas>
+  </div>
+  <div id="synth-panel">
+  <div id="fm-controls">
+    <div id="mode-toggle-wrap">
+      <div id="mode-toggle">
+        <div class="mode-btn active-vibrato" id="btn-vibrato" onclick="setMode('vibrato')">Hz</div>
+        <div class="mode-btn" id="btn-fm" onclick="setMode('fm')">Ratio</div>
+      </div>
+      <div id="mode-hint">Format</div>
+    </div>
+    <div class="knob-wrap">
+      <canvas class="knob-canvas" id="ratio-knob"></canvas>
+      <div class="knob-label" id="ratio-label">Speed (Hz)</div>
+      <div class="knob-value" id="ratio-value">5</div>
+    </div>
+    <div class="knob-wrap">
+      <canvas class="knob-canvas" id="depth-knob"></canvas>
+      <div class="knob-label">Depth</div>
+      <div class="knob-value" id="depth-value">0.0</div>
+    </div>
+  </div>
+  <div id="keyboard-wrap">
+    <div id="keyboard"></div>
+  </div>
+  </div><!-- /synth-panel -->
+  <div id="active-notes">
+    <div id="note-status">Requesting MIDI access…</div>
+  </div>
+  <a id="log-toggle" href="#" onclick="toggleLog(event)">Show MIDI Events</a>
+  <div id="log"></div>
+  <small>Play notes on any connected MIDI device &mdash; click anywhere first to enable audio.</small>
+
+  <script>
+    // ── Audio context (created on first note to satisfy autoplay policy) ──────
+    let audioCtx = null;
+    let analyser = null;
+    // Map: noteNumber → { osc, modOsc, gain, modGain, carrierFreq }
+    const activeNotes = new Map();
+
+    // ── FM synthesis parameters ───────────────────────────────────────────────
+    // mode: 'vibrato' = fixed-Hz LFO,  'fm' = ratio × carrier
+    let synthMode = 'vibrato';
+    let fmRatio   = 1.0;   // used in FM mode: modFreq = ratio × carrierFreq
+    let lfoHz     = 5.0;   // used in vibrato mode: fixed modulator Hz
+    let fmDepth   = 0.0;   // modulation index (β); deviation = β × modFreq
+
+    // Returns the modulator frequency for a given carrier frequency
+    function modFreqFor(carrierFreq) {
+      return synthMode === 'fm' ? carrierFreq * fmRatio : lfoHz;
+    }
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        audioCtx = new AudioContext();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        analyser.smoothingTimeConstant = 0.8;
+        analyser.connect(audioCtx.destination);
+        startWaveformDraw();
+        startSpectrogramDraw();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    // MIDI note number → frequency (Hz)
+    function midiToFreq(note) {
+      return 440 * Math.pow(2, (note - 69) / 12);
+    }
+
+    // Note number → name (e.g. 60 → C4)
+    const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+    function noteName(note) {
+      return NOTE_NAMES[note % 12] + (Math.floor(note / 12) - 1);
+    }
+
+    // ── Note on/off ───────────────────────────────────────────────────────────
+    function noteOn(note, velocity) {
+      if (activeNotes.has(note)) noteOff(note); // retrigger
+
+      const ctx = getAudioCtx();
+      const carrierFreq = midiToFreq(note);
+      const modFreq     = modFreqFor(carrierFreq);
+
+      const osc     = ctx.createOscillator(); // carrier
+      const modOsc  = ctx.createOscillator(); // modulator
+      const gain    = ctx.createGain();       // output amplitude
+      const modGain = ctx.createGain();       // FM deviation (Hz)
+
+      osc.type    = 'sine';
+      osc.frequency.value = carrierFreq;
+
+      modOsc.type = 'sine';
+      modOsc.frequency.value = modFreq;
+      modGain.gain.value     = fmDepth * modFreq; // Δf = β × fm
+
+      modOsc.connect(modGain);
+      modGain.connect(osc.frequency); // modulate carrier pitch
+
+      // Scale amplitude by velocity (0–127 → 0–0.5 to avoid clipping)
+      const amp = (velocity / 127) * 0.5;
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(amp, ctx.currentTime + 0.005);
+
+      osc.connect(gain);
+      gain.connect(analyser);
+      osc.start();
+      modOsc.start();
+
+      activeNotes.set(note, { osc, modOsc, gain, modGain, carrierFreq });
+      updateUI();
+      log(`Note ON  ${noteName(note)} (${note})  vel ${velocity}`, 'on');
+      setStatus('playing', `Playing ${noteName(note)}`);
+    }
+
+    function noteOff(note) {
+      const entry = activeNotes.get(note);
+      if (!entry) return;
+
+      const { osc, modOsc, gain } = entry;
+      const ctx = getAudioCtx();
+      const t = ctx.currentTime;
+
+      gain.gain.setValueAtTime(gain.gain.value, t);
+      gain.gain.linearRampToValueAtTime(0, t + 0.03); // short release
+      osc.stop(t + 0.035);
+      modOsc.stop(t + 0.035);
+
+      activeNotes.delete(note);
+      updateUI();
+      log(`Note OFF ${noteName(note)} (${note})`, 'off');
+      if (activeNotes.size === 0) setStatus('connected', 'Connected – waiting for notes');
+    }
+
+    // ── MIDI message handler ──────────────────────────────────────────────────
+    function onMIDIMessage(event) {
+      const [status, note, velocity] = event.data;
+      const command = status & 0xf0;
+
+      if (command === 0x90 && velocity > 0) {
+        noteOn(note, velocity);
+      } else if (command === 0x80 || (command === 0x90 && velocity === 0)) {
+        noteOff(note);
+      }
+    }
+
+    // ── MIDI setup ────────────────────────────────────────────────────────────
+    function connectInputs(access) {
+      for (const input of access.inputs.values()) {
+        input.onmidimessage = onMIDIMessage;
+      }
+    }
+
+    navigator.requestMIDIAccess()
+      .then(access => {
+        connectInputs(access);
+        setStatus('connected', `Connected (${access.inputs.size} input${access.inputs.size !== 1 ? 's' : ''})`);
+        log(`MIDI access granted – ${access.inputs.size} device(s)`, 'on');
+
+        access.onstatechange = () => {
+          connectInputs(access);
+          setStatus('connected', `Connected (${access.inputs.size} input${access.inputs.size !== 1 ? 's' : ''})`);
+          log(`Device change – ${access.inputs.size} device(s) now connected`, 'off');
+        };
+      })
+      .catch(err => {
+        setStatus('error', 'MIDI access denied');
+        log(`Error: ${err.message}`, 'off');
+      });
+
+    // ── UI helpers ────────────────────────────────────────────────────────────
+    function setStatus(cls, text) {
+      // Keep the hidden legacy #status in sync (used by nothing visible now)
+      const el = document.getElementById('status');
+      el.className = cls;
+      el.textContent = text;
+      // Update the visible note-status chip (only shown when no notes are held)
+      const ns = document.getElementById('note-status');
+      if (ns) {
+        ns.className = cls;
+        ns.textContent = text;
+      }
+    }
+
+    function updateUI() {
+      const container  = document.getElementById('active-notes');
+      const noteStatus = document.getElementById('note-status');
+      container.innerHTML = '';
+      if (activeNotes.size > 0) {
+        // Show note pills; hide the status chip
+        for (const note of activeNotes.keys()) {
+          const pill = document.createElement('div');
+          pill.className = 'note-pill';
+          pill.textContent = noteName(note);
+          container.appendChild(pill);
+        }
+      } else {
+        // No notes: show the status chip
+        if (noteStatus) container.appendChild(noteStatus);
+      }
+    }
+
+    // ── Waveform visualizer ───────────────────────────────────────────────────
+    function startWaveformDraw() {
+      const canvas = document.getElementById('waveform');
+      const ctx2d  = canvas.getContext('2d');
+
+      function resize() {
+        canvas.width  = canvas.offsetWidth  * devicePixelRatio;
+        canvas.height = canvas.offsetHeight * devicePixelRatio;
+      }
+      resize();
+      new ResizeObserver(resize).observe(canvas);
+
+      const buf = new Float32Array(analyser.fftSize);
+
+      function draw() {
+        requestAnimationFrame(draw);
+
+        const W = canvas.width;
+        const H = canvas.height;
+        ctx2d.clearRect(0, 0, W, H);
+
+        // Background
+        ctx2d.fillStyle = '#12121c';
+        ctx2d.fillRect(0, 0, W, H);
+
+        // Centre line
+        ctx2d.strokeStyle = '#1e1e2e';
+        ctx2d.lineWidth = 1;
+        ctx2d.beginPath();
+        ctx2d.moveTo(0, H / 2);
+        ctx2d.lineTo(W, H / 2);
+        ctx2d.stroke();
+
+        analyser.getFloatTimeDomainData(buf);
+
+        // ── Triggered oscilloscope: show one cycle of the lowest active note ──
+        // Find the lowest carrier frequency among held notes (most samples/cycle).
+        let cycleSamples = buf.length; // fallback: full buffer
+        if (activeNotes.size > 0) {
+          let lowestFreq = Infinity;
+          for (const entry of activeNotes.values()) {
+            if (synthMode === 'fm') {
+              if (entry.carrierFreq < lowestFreq) lowestFreq = entry.carrierFreq;
+            } else {
+              // In vibrato mode the audible pitch is still the carrier
+              if (entry.carrierFreq < lowestFreq) lowestFreq = entry.carrierFreq;
+            }
+          }
+          if (lowestFreq < Infinity) {
+            cycleSamples = Math.round(audioCtx.sampleRate / lowestFreq);
+          }
+        }
+        cycleSamples = Math.min(cycleSamples, buf.length - 1);
+
+        // Find a rising zero-crossing to use as the trigger point.
+        // Search only the first half of the buffer so we always have room.
+        let triggerIdx = 0;
+        const searchLimit = Math.min(Math.floor(buf.length / 2), buf.length - cycleSamples - 1);
+        for (let i = 1; i < searchLimit; i++) {
+          if (buf[i - 1] < 0 && buf[i] >= 0) { triggerIdx = i; break; }
+        }
+
+        const drawEnd = triggerIdx + cycleSamples;
+
+        function drawWavePath() {
+          ctx2d.beginPath();
+          for (let i = triggerIdx; i <= drawEnd; i++) {
+            const x = ((i - triggerIdx) / cycleSamples) * W;
+            const y = (0.5 - buf[i] * 0.45) * H;
+            i === triggerIdx ? ctx2d.moveTo(x, y) : ctx2d.lineTo(x, y);
+          }
+        }
+
+        // Glow pass
+        ctx2d.save();
+        ctx2d.shadowColor = '#60a5fa';
+        ctx2d.shadowBlur  = 18 * devicePixelRatio;
+        ctx2d.strokeStyle = 'rgba(96,165,250,0.25)';
+        ctx2d.lineWidth   = 4 * devicePixelRatio;
+        ctx2d.lineJoin    = 'round';
+        drawWavePath();
+        ctx2d.stroke();
+        ctx2d.restore();
+
+        // Crisp line pass
+        ctx2d.strokeStyle = '#93c5fd';
+        ctx2d.lineWidth   = 2 * devicePixelRatio;
+        ctx2d.lineJoin    = 'round';
+        drawWavePath();
+        ctx2d.stroke();
+      }
+
+      draw();
+    }
+
+    // ── Spectrogram visualizer ─────────────────────────────────────────────
+    function startSpectrogramDraw() {
+      const canvas = document.getElementById('spectrogram');
+      const ctx2d  = canvas.getContext('2d');
+
+      // Keep a persistent offscreen buffer so we can scroll it
+      let offscreen = null;
+
+      function resize() {
+        const newW = canvas.offsetWidth  * devicePixelRatio;
+        const newH = canvas.offsetHeight * devicePixelRatio;
+        if (newW === canvas.width && newH === canvas.height) return;
+
+        // Preserve existing content when resizing
+        const prev = offscreen;
+        offscreen = new OffscreenCanvas(newW, newH);
+        const octx = offscreen.getContext('2d');
+        octx.fillStyle = '#0a0a12';
+        octx.fillRect(0, 0, newW, newH);
+        if (prev) octx.drawImage(prev, 0, 0, newW, newH);
+
+        canvas.width  = newW;
+        canvas.height = newH;
+      }
+      resize();
+      new ResizeObserver(resize).observe(canvas);
+
+      const freqBuf = new Uint8Array(analyser.frequencyBinCount);
+
+      // Map a 0–255 magnitude to an RGBA colour (dark blue → cyan → yellow → white)
+      function magToColor(v) {
+        // v: 0–255
+        const t = v / 255;
+        let r, g, b;
+        if (t < 0.25) {
+          // black → deep blue
+          r = 0;  g = 0;  b = Math.round(t * 4 * 180);
+        } else if (t < 0.5) {
+          const s = (t - 0.25) * 4;
+          r = 0;  g = Math.round(s * 200);  b = Math.round(180 + s * 75);
+        } else if (t < 0.75) {
+          const s = (t - 0.5) * 4;
+          r = Math.round(s * 255);  g = Math.round(200 + s * 55);  b = Math.round(255 - s * 255);
+        } else {
+          const s = (t - 0.75) * 4;
+          r = 255;  g = 255;  b = Math.round(s * 255);
+        }
+        return `rgb(${r},${g},${b})`;
+      }
+
+      const sampleRate   = audioCtx.sampleRate;
+      const nyquist      = sampleRate / 2;
+      const minDisplayHz = 20;
+      const maxDisplayHz = 12000;
+      const logMin = Math.log(minDisplayHz);
+      const logMax = Math.log(maxDisplayHz);
+
+      function draw() {
+        requestAnimationFrame(draw);
+        if (!offscreen) return;
+
+        resize(); // handle any pending resize
+
+        const W = canvas.width;
+        const H = canvas.height;
+        const octx = offscreen.getContext('2d');
+
+        analyser.getByteFrequencyData(freqBuf);
+
+        // Scroll offscreen left by 1px
+        octx.drawImage(offscreen, -1, 0);
+
+        // Draw new column on the right edge using a log frequency scale.
+        // Each pixel row maps to a frequency: low freq at bottom, high at top.
+        const binCount = freqBuf.length;
+        const hzPerBin = nyquist / binCount;
+
+        for (let py = 0; py < H; py++) {
+          // frac: 0 = bottom (low freq), 1 = top (high freq)
+          const frac = 1 - py / (H - 1);
+          const hz   = Math.exp(logMin + frac * (logMax - logMin));
+          const bin  = Math.min(binCount - 1, Math.round(hz / hzPerBin));
+          octx.fillStyle = magToColor(freqBuf[bin]);
+          octx.fillRect(W - 1, py, 1, 1);
+        }
+
+        // Blit to visible canvas
+        ctx2d.drawImage(offscreen, 0, 0);
+
+        // Frequency axis labels (log-scaled positions)
+        const labelW = 52 * devicePixelRatio;
+        ctx2d.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx2d.fillRect(0, 0, labelW, H);
+        ctx2d.font      = `${10 * devicePixelRatio}px system-ui, sans-serif`;
+        ctx2d.textAlign = 'right';
+        const freqMarks = [50, 100, 200, 500, 1000, 2000, 4000, 8000, 12000];
+        for (const hz of freqMarks) {
+          if (hz < minDisplayHz || hz > maxDisplayHz) continue;
+          const frac = (Math.log(hz) - logMin) / (logMax - logMin);
+          const y    = H - frac * H;
+          ctx2d.fillStyle = '#2a2a4a';
+          ctx2d.fillRect(0, y, W, 1);
+          ctx2d.fillStyle = '#666';
+          ctx2d.fillText(hz >= 1000 ? `${hz/1000}k` : `${hz}`, labelW - 4, y - 2 * devicePixelRatio);
+        }
+      }
+
+      draw();
+    }
+
+    // ── FM parameter update (called when knobs change while notes are held) ───
+    function updateFMParams() {
+      if (!audioCtx) return;
+      for (const entry of activeNotes.values()) {
+        const newModFreq = modFreqFor(entry.carrierFreq);
+        entry.modOsc.frequency.setTargetAtTime(newModFreq,             audioCtx.currentTime, 0.005);
+        entry.modGain.gain.setTargetAtTime(fmDepth * newModFreq,  audioCtx.currentTime, 0.005);
+      }
+    }
+
+    // ── Mode switch ───────────────────────────────────────────────────────────
+    let ratioKnobObj = null; // will be set by initKnobs
+
+    function setMode(mode) {
+      synthMode = mode;
+      const isVibrato = mode === 'vibrato';
+
+      document.getElementById('btn-vibrato').className = 'mode-btn' + (isVibrato ? ' active-vibrato' : '');
+      document.getElementById('btn-fm').className      = 'mode-btn' + (!isVibrato ? ' active-fm'     : '');
+      document.getElementById('ratio-label').textContent = isVibrato ? 'Speed (Hz)' : 'Ratio';
+
+      if (ratioKnobObj) {
+        if (isVibrato) {
+          ratioKnobObj.reconfigure({ min: 0, max: 880, initValue: lfoHz, snapToInt: false, decimals: 0 });
+        } else {
+          ratioKnobObj.reconfigure({ min: 0, max: 8, initValue: fmRatio, snapToInt: true, decimals: 2 });
+        }
+      }
+
+      updateFMParams();
+    }
+
+    // ── Rotary knob renderer & drag handler ──────────────────────────────────
+    function makeKnob({ canvasId, valueId, min, max, initValue, snapToInt, decimals, onChange }) {
+      const canvas     = document.getElementById(canvasId);
+      const valueLabel = document.getElementById(valueId);
+      const SIZE = 80;
+      const DPR  = Math.min(devicePixelRatio, 2);
+      canvas.width  = SIZE * DPR;
+      canvas.height = SIZE * DPR;
+      canvas.style.width  = SIZE + 'px';
+      canvas.style.height = SIZE + 'px';
+
+      const ctx2d = canvas.getContext('2d');
+
+      // Mutable config (so reconfigure() can update in place)
+      let cfg = { min, max, initValue, snapToInt, decimals };
+      let raw = initValue;
+
+      const START = 135 * (Math.PI / 180);
+      const SWEEP = 270 * (Math.PI / 180);
+      const cx = (SIZE / 2) * DPR;
+      const cy = (SIZE / 2) * DPR;
+      const rTrack = (SIZE / 2 - 9)  * DPR;
+      const rInner = (SIZE / 2 - 19) * DPR;
+
+      function snapped(v) {
+        if (cfg.snapToInt) {
+          const n = Math.round(v);
+          if (n >= cfg.min && n <= cfg.max && Math.abs(v - n) < 0.18) return n;
+        }
+        return parseFloat(v.toFixed(cfg.decimals));
+      }
+
+      function draw() {
+        const t     = (raw - cfg.min) / (cfg.max - cfg.min);
+        const angle = START + t * SWEEP;
+        ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Track background
+        ctx2d.beginPath();
+        ctx2d.arc(cx, cy, rTrack, START, START + SWEEP);
+        ctx2d.strokeStyle = '#252538';
+        ctx2d.lineWidth   = 5 * DPR;
+        ctx2d.lineCap     = 'round';
+        ctx2d.stroke();
+
+        // Value arc
+        if (t > 0.001) {
+          ctx2d.beginPath();
+          ctx2d.arc(cx, cy, rTrack, START, angle);
+          ctx2d.strokeStyle = '#3b82f6';
+          ctx2d.lineWidth   = 5 * DPR;
+          ctx2d.lineCap     = 'round';
+          ctx2d.stroke();
+        }
+
+        // Knob body
+        ctx2d.beginPath();
+        ctx2d.arc(cx, cy, rInner + 5 * DPR, 0, 2 * Math.PI);
+        ctx2d.fillStyle   = '#1a1a28';
+        ctx2d.fill();
+        ctx2d.strokeStyle = '#2e2e46';
+        ctx2d.lineWidth   = 1.5 * DPR;
+        ctx2d.stroke();
+
+        // Pointer line
+        ctx2d.beginPath();
+        ctx2d.moveTo(cx + Math.cos(angle) * (rInner - 1 * DPR),
+                     cy + Math.sin(angle) * (rInner - 1 * DPR));
+        ctx2d.lineTo(cx + Math.cos(angle) * (rInner + 8 * DPR),
+                     cy + Math.sin(angle) * (rInner + 8 * DPR));
+        ctx2d.strokeStyle = '#93c5fd';
+        ctx2d.lineWidth   = 2.5 * DPR;
+        ctx2d.lineCap     = 'round';
+        ctx2d.stroke();
+
+        // Integer snap dots (ratio knob only)
+        if (cfg.snapToInt) {
+          const sv = snapped(raw);
+          for (let i = Math.ceil(cfg.min); i <= Math.floor(cfg.max); i++) {
+            const it = (i - cfg.min) / (cfg.max - cfg.min);
+            const ia = START + it * SWEEP;
+            const tr = (SIZE / 2 - 4) * DPR;
+            ctx2d.beginPath();
+            ctx2d.arc(cx + Math.cos(ia) * tr, cy + Math.sin(ia) * tr, 1.8 * DPR, 0, 2 * Math.PI);
+            ctx2d.fillStyle = (i === sv) ? '#60a5fa' : '#333350';
+            ctx2d.fill();
+          }
+        }
+
+        // Value label
+        const dv = snapped(raw);
+        valueLabel.textContent = (cfg.snapToInt && Number.isInteger(dv))
+          ? String(dv)
+          : dv.toFixed(cfg.decimals);
+      }
+
+      // Drag
+      let dragging = false, dragStartY = 0, dragStartRaw = 0;
+
+      function getSensitivity() { return (cfg.max - cfg.min) / 150; }
+
+      function startDrag(y) { dragging = true; dragStartY = y; dragStartRaw = raw; }
+      function moveDrag(y) {
+        if (!dragging) return;
+        raw = Math.max(cfg.min, Math.min(cfg.max, dragStartRaw + (dragStartY - y) * getSensitivity()));
+        draw();
+        onChange(snapped(raw));
+      }
+      function endDrag() {
+        dragging = false;
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup',   onUp);
+        window.removeEventListener('touchmove', onTouchMove);
+        window.removeEventListener('touchend',  onUp);
+      }
+
+      function onMove(e)      { moveDrag(e.clientY); }
+      function onTouchMove(e) { moveDrag(e.touches[0].clientY); e.preventDefault(); }
+      function onUp()         { endDrag(); }
+
+      canvas.addEventListener('mousedown', e => {
+        startDrag(e.clientY);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup',   onUp);
+        e.preventDefault();
+      });
+      canvas.addEventListener('touchstart', e => {
+        startDrag(e.touches[0].clientY);
+        window.addEventListener('touchmove', onTouchMove, { passive: false });
+        window.addEventListener('touchend',  onUp);
+        e.preventDefault();
+      }, { passive: false });
+      canvas.addEventListener('dblclick', () => {
+        raw = cfg.initValue;
+        draw();
+        onChange(snapped(raw));
+      });
+
+      draw();
+
+      // Return a handle to allow external reconfiguration
+      return {
+        reconfigure(newCfg) {
+          cfg = { ...cfg, ...newCfg };
+          raw = Math.max(cfg.min, Math.min(cfg.max, newCfg.initValue ?? raw));
+          draw();
+          onChange(snapped(raw));
+        }
+      };
+    }
+
+    function initKnobs() {
+      ratioKnobObj = makeKnob({
+        canvasId: 'ratio-knob', valueId: 'ratio-value',
+        min: 0, max: 880, initValue: 5.0,
+        snapToInt: false, decimals: 0,
+        onChange: v => {
+          if (synthMode === 'vibrato') { lfoHz   = v; }
+          else                         { fmRatio = v; }
+          updateFMParams();
+        }
+      });
+      makeKnob({
+        canvasId: 'depth-knob', valueId: 'depth-value',
+        min: 0, max: 10, initValue: 0,
+        snapToInt: false, decimals: 1,
+        onChange: v => { fmDepth = v; updateFMParams(); }
+      });
+    }
+
+    // ── MIDI log toggle ───────────────────────────────────────────────────────
+    function toggleLog(e) {
+      e.preventDefault();
+      const logEl    = document.getElementById('log');
+      const toggleEl = document.getElementById('log-toggle');
+      const visible  = logEl.classList.toggle('visible');
+      toggleEl.textContent = visible ? 'Hide MIDI Events' : 'Show MIDI Events';
+    }
+
+    function log(msg, type) {
+      const container = document.getElementById('log');
+      const entry = document.createElement('div');
+      entry.className = `entry ${type}`;
+      entry.textContent = `${new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'})}  ${msg}`;
+      container.appendChild(entry);
+      container.scrollTop = container.scrollHeight;
+      // Keep log from growing unbounded
+      while (container.children.length > 60) container.removeChild(container.firstChild);
+    }
+
+    // ── Onscreen keyboard ───────────────────────────────────────────────────────────
+    function initKeyboard() {
+      const container = document.getElementById('keyboard');
+      // Two octaves: C3 (48) through B4 (71)
+      const START_NOTE = 48;
+      const END_NOTE   = 71;
+
+      // Which semitones within an octave are black keys
+      const BLACK = new Set([1, 3, 6, 8, 10]);
+      // Position of black keys as fraction of white-key width
+      // (offset from the LEFT edge of the preceding white key)
+      const BLACK_OFFSET = { 1: 0.65, 3: 1.65, 6: 3.65, 8: 4.65, 10: 5.65 };
+
+      // Count white keys to compute positions
+      const whites = [];
+      for (let n = START_NOTE; n <= END_NOTE; n++) {
+        if (!BLACK.has(n % 12)) whites.push(n);
+      }
+      const totalWhites = whites.length;
+
+      // Build DOM
+      const keyEls = new Map(); // midiNote → element
+
+      // White keys first (laid out by flex)
+      for (const n of whites) {
+        const el = document.createElement('div');
+        el.className = 'key-white';
+        el.dataset.note = n;
+        container.appendChild(el);
+        keyEls.set(n, el);
+      }
+
+      // Black keys positioned absolutely
+      for (let n = START_NOTE; n <= END_NOTE; n++) {
+        const semi = n % 12;
+        if (!BLACK.has(semi)) continue;
+
+        // Find which white-key index this black key sits after
+        const octaveStart = n - semi;
+        const whitesBefore = whites.filter(w => w < n).length;
+        const offset = BLACK_OFFSET[semi] % 7; // position within octave
+        // absolute left = (whitesBefore + fractional offset within octave) / totalWhites * 100%
+        // We re-derive from scratch:
+        const whitesInOctave = [0,2,4,5,7,9,11]; // C D E F G A B
+        const prevWhiteInOct = [0,0,2,2,4,5,5,7,7,9,9,11][semi]; // closest white <= semi
+        const whiteIdx = whites.indexOf(octaveStart + prevWhiteInOct);
+        const left = ((whiteIdx + BLACK_OFFSET[semi] - Math.floor(BLACK_OFFSET[semi])) / totalWhites) * 100;
+
+        const el = document.createElement('div');
+        el.className = 'key-black';
+        el.dataset.note = n;
+        el.style.left = left.toFixed(3) + '%';
+        container.appendChild(el);
+        keyEls.set(n, el);
+      }
+
+      // Track which notes are currently pressed via pointer
+      const pointerNotes = new Map(); // pointerId → midiNote
+
+      function keyDown(note) {
+        if (!activeNotes.has(note)) noteOn(note, 100);
+        keyEls.get(note)?.classList.add('active');
+      }
+      function keyUp(note) {
+        noteOff(note);
+        keyEls.get(note)?.classList.remove('active');
+      }
+
+      container.addEventListener('pointerdown', e => {
+        container.setPointerCapture(e.pointerId);
+        const note = parseInt(e.target.dataset.note);
+        if (isNaN(note)) return;
+        pointerNotes.set(e.pointerId, note);
+        keyDown(note);
+        e.preventDefault();
+      });
+
+      container.addEventListener('pointermove', e => {
+        if (!pointerNotes.has(e.pointerId)) return;
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const note = parseInt(el?.dataset?.note);
+        const prev = pointerNotes.get(e.pointerId);
+        if (!isNaN(note) && note !== prev) {
+          keyUp(prev);
+          pointerNotes.set(e.pointerId, note);
+          keyDown(note);
+        }
+        e.preventDefault();
+      });
+
+      container.addEventListener('pointerup', e => {
+        const note = pointerNotes.get(e.pointerId);
+        if (note !== undefined) { keyUp(note); pointerNotes.delete(e.pointerId); }
+      });
+
+      container.addEventListener('pointercancel', e => {
+        const note = pointerNotes.get(e.pointerId);
+        if (note !== undefined) { keyUp(note); pointerNotes.delete(e.pointerId); }
+      });
+
+      // Keep key highlights in sync when notes come from MIDI hardware too.
+      // Patch updateUI to also update key classes.
+      const _origUpdateUI = updateUI;
+      updateUI = function() {
+        _origUpdateUI();
+        for (const [n, el] of keyEls) {
+          el.classList.toggle('active', activeNotes.has(n));
+        }
+      };
+    }
+
+    initKnobs();
+    initKeyboard();
+  </script>
+</body>
+</html>
